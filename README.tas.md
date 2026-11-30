@@ -64,6 +64,15 @@ It disables Android's legacy group-based socket restrictions so container UIDs
 can use networking. Linux 4.4 still uses its legacy mount API and cgroups lack
 namespace isolation.
 
+The Android qtaguid driver supplies the iptables owner match and retains the
+traffic accounting interfaces expected by the stock ROM. The upstream
+qtaguid patch reports zero in the live-device columns of
+`/proc/net/xt_qtaguid/iface_stat_fmt`.
+
+This build is experimental. The stock `qca_cld3_wlan.ko` fails to load on
+firmware 00CN_1_18J because the new configuration changes module symbol
+versions. Use a temporary boot to test containers.
+
 ## Pack a temporary boot image
 
 Set `stock_boot` to the absolute path of the stock boot image for the

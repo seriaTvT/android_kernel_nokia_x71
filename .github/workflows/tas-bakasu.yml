@@ -71,6 +71,11 @@ jobs:
           ARCH=arm64 scripts/kconfig/merge_config.sh -m -O "$out" "$out/.config" "${fragments[@]}"
           make "${make_args[@]}" olddefconfig
           grep -Fx 'CONFIG_KSU_MANUAL_HOOK=y' "$out/.config"
+          if [[ "$ENABLE_DROIDSPACES" == true ]]; then
+            for option in PID_NS UTS_NS IPC_NS NETFILTER_XT_MATCH_QTAGUID; do
+              grep -Fx "CONFIG_${option}=y" "$out/.config"
+            done
+          fi
           make "${make_args[@]}" INSTALL_HDR_PATH="$out/usr" headers_install
           make "${make_args[@]}" -j"$(nproc)" Image
           mkdir artifact
