@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - tas/4.4.153
+      - tas/droidspaces
   workflow_dispatch:
 
 permissions:
@@ -51,6 +52,7 @@ jobs:
       - name: Build the kernel
         env:
           CROSS_COMPILE_ARM32: arm-linux-gnueabi-
+          ENABLE_DROIDSPACES: ${{ github.ref_name == 'tas/droidspaces' }}
         run: |
           out="$PWD/out"
           mkdir -p "$out"
@@ -62,7 +64,11 @@ jobs:
                      'HOSTCFLAGS=-fcommon -Wno-error=implicit-function-declaration'
                      'LDFLAGS_vmlinux=-p --no-undefined -X -pie -Bsymbolic --build-id --strip-debug')
           make "${make_args[@]}" tas_stock_defconfig
-          ARCH=arm64 scripts/kconfig/merge_config.sh -m -O "$out" "$out/.config" arch/arm64/configs/tas_bakasu.config
+          fragments=(arch/arm64/configs/tas_bakasu.config)
+          if [[ "$ENABLE_DROIDSPACES" == true ]]; then
+            fragments+=(arch/arm64/configs/tas_droidspaces.config)
+          fi
+          ARCH=arm64 scripts/kconfig/merge_config.sh -m -O "$out" "$out/.config" "${fragments[@]}"
           make "${make_args[@]}" olddefconfig
           grep -Fx 'CONFIG_KSU_MANUAL_HOOK=y' "$out/.config"
           make "${make_args[@]}" INSTALL_HDR_PATH="$out/usr" headers_install
@@ -75,6 +81,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: nokia-x71-bakasu
+          name: ${{ github.ref_name == 'tas/droidspaces' && 'nokia-x71-bakasu-droidspaces' || 'nokia-x71-bakasu' }}
           path: artifact/
           if-no-files-found: error

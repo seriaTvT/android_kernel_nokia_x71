@@ -45,6 +45,25 @@ OpenSSL 3 build used host Clang with
 `HOSTCFLAGS='-I/usr/include/openssl-3 -fcommon -Wno-error=implicit-function-declaration'`.
 The target kernel continues to use ARM64 GCC.
 
+## Droidspaces
+
+The `tas/droidspaces` branch includes the two
+[Droidspaces non-GKI kernel patches](https://github.com/ravindu644/Droidspaces-OSS/tree/77e63323c937ae69e260aa8432d6f664997312c1/Documentation/resources/kernel-patches/non-GKI).
+The build workflow merges `tas_droidspaces.config` after `tas_bakasu.config`
+on this branch and uploads the `nokia-x71-bakasu-droidspaces` artifact.
+For a local build, use both fragments at the merge step above.
+
+```sh
+ARCH=arm64 scripts/kconfig/merge_config.sh -m -O "$out" "$out/.config" \
+  arch/arm64/configs/tas_bakasu.config arch/arm64/configs/tas_droidspaces.config
+```
+
+The fragment enables the namespaces, resource controllers, devtmpfs,
+OverlayFS, TUN, and virtual networking options available in this kernel.
+It disables Android's legacy group-based socket restrictions so container UIDs
+can use networking. Linux 4.4 still uses its legacy mount API and cgroups lack
+namespace isolation.
+
 ## Pack a temporary boot image
 
 Set `stock_boot` to the absolute path of the stock boot image for the
