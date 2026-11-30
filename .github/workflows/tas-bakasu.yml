@@ -55,6 +55,7 @@ jobs:
           out="$PWD/out"
           mkdir -p "$out"
           make_args=(O="$out" ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE"
+                     CC="${CROSS_COMPILE}gcc" LD="${CROSS_COMPILE}ld"
                      CROSS_COMPILE_ARM32="$CROSS_COMPILE_ARM32"
                      CROSS_COMPILE_COMPAT="$CROSS_COMPILE_ARM32"
                      HOSTCC=clang

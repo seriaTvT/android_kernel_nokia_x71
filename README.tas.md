@@ -23,6 +23,7 @@ mkdir -p "$out"
 build_kernel() {
   make O="$out" ARCH=arm64 \
     CROSS_COMPILE="$CROSS_COMPILE" \
+    CC="${CROSS_COMPILE}gcc" LD="${CROSS_COMPILE}ld" \
     CROSS_COMPILE_ARM32="$CROSS_COMPILE_ARM32" \
     CROSS_COMPILE_COMPAT="$CROSS_COMPILE_ARM32" \
     LDFLAGS_vmlinux='-p --no-undefined -X -pie -Bsymbolic --build-id --strip-debug' \
