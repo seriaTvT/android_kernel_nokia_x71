@@ -1,0 +1,65 @@
+# Nokia X71 (TAS) kernel
+
+This branch uses HMD's `Nokiax71_V1.18K` source release at
+`ac23b1961d79ac1252acecaddad3d314c82cbfc8`. The `tas_stock_defconfig` target
+reproduces the kernel configuration from the TAS stock Android 9 firmware.
+The build workflow fetches BakaSU upstream `main` and records its commit
+in `bakasu-revision.txt` alongside `Image.gz`.
+
+## Build
+
+For a BakaSU build, run `scripts/setup-tas-bakasu.sh` from the kernel tree.
+It fetches upstream `main` with its Git history and connects it to Kbuild.
+BakaSU uses the history to calculate the version reported to its Manager.
+
+Set `CROSS_COMPILE` to the ARM64 GCC/binutils prefix, such as the kernel.org
+GCC 5.5 `aarch64-linux-` prefix. Set `CROSS_COMPILE_ARM32` to the ARM32
+Android GCC/binutils prefix and use an absolute path for `out`. The two
+prefixes can include the absolute path to their respective tool directories.
+
+```sh
+out="$PWD/out"
+mkdir -p "$out"
+build_kernel() {
+  make O="$out" ARCH=arm64 \
+    CROSS_COMPILE="$CROSS_COMPILE" \
+    CROSS_COMPILE_ARM32="$CROSS_COMPILE_ARM32" \
+    CROSS_COMPILE_COMPAT="$CROSS_COMPILE_ARM32" \
+    LDFLAGS_vmlinux='-p --no-undefined -X -pie -Bsymbolic --build-id --strip-debug' \
+    "$@"
+}
+build_kernel tas_stock_defconfig
+ARCH=arm64 scripts/kconfig/merge_config.sh -m -O "$out" \
+  "$out/.config" arch/arm64/configs/tas_bakasu.config
+build_kernel olddefconfig
+build_kernel INSTALL_HDR_PATH="$out/usr" headers_install
+build_kernel -j8 Image
+```
+
+Omit the BakaSU setup and fragment merge to build the stock configuration. When the host
+uses OpenSSL 3 with separate headers and libraries, pass its header path in
+`HOSTCFLAGS` and set `HOSTLOADLIBES_extract-cert` and
+`HOSTLOADLIBES_sign-file` to the path of `libcrypto.so.3`. The tested
+OpenSSL 3 build used host Clang with
+`HOSTCFLAGS='-I/usr/include/openssl-3 -fcommon -Wno-error=implicit-function-declaration'`.
+The target kernel continues to use ARM64 GCC.
+
+## Pack a temporary boot image
+
+Set `stock_boot` to the absolute path of the stock boot image for the
+running TAS firmware. Run the following from an empty directory with
+`magiskboot` available on `PATH`. The repack keeps the stock DTB, ramdisk,
+and command line.
+
+```sh
+magiskboot unpack -n -h "$stock_boot"
+gzip -n -9 < "$out/arch/arm64/boot/Image" > kernel
+magiskboot repack -n "$stock_boot" tas-bakasu.img
+magiskboot verify tas-bakasu.img
+fastboot boot tas-bakasu.img
+adb shell 'cat /proc/version; getprop sys.boot_completed'
+adb logcat -b kernel -d | grep -iE 'KernelSU|BakaSU|adsp:'
+```
+
+The hooks follow the
+[BakaSU manual integration guide](https://github.com/Baka-SU/Baka-SU.github.io/blob/main/docs/guide/manual-integrate.md).

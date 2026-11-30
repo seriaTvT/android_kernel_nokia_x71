@@ -1,0 +1,79 @@
+name: Nokia X71 BakaSU kernel
+
+on:
+  push:
+    branches:
+      - tas/4.4.153
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison clang flex gcc-arm-linux-gnueabi libelf-dev libssl-dev
+
+      - name: Set up ARM64 GCC 5.5
+        run: |
+          tools="$RUNNER_TEMP/tas-toolchain"
+          mkdir -p "$tools"
+          curl -fsSL --retry 3 \
+            https://cdn.kernel.org/pub/tools/crosstool/files/bin/x86_64/5.5.0/x86_64-gcc-5.5.0-nolibc-aarch64-linux.tar.xz \
+            -o "$tools/gcc.tar.xz"
+          curl -fsSL --retry 3 https://archive.ubuntu.com/ubuntu/pool/main/i/isl/libisl15_0.16.1-1_amd64.deb -o "$tools/isl.deb"
+          curl -fsSL --retry 3 https://archive.ubuntu.com/ubuntu/pool/main/m/mpfr4/libmpfr4_3.1.4-1_amd64.deb -o "$tools/mpfr.deb"
+          (
+            cd "$tools"
+            sha256sum -c <<'CHECKSUMS'
+          1c7f11ca0ed902fd1ed4ee754a3291433043d6b0ff9c1a9509551cfa6d01c923  gcc.tar.xz
+          842d832c28ded8725303ef42e81ff3b190371ab1f0617196a5290adf91e3a60d  isl.deb
+          3973a97387bbe0e8a775995c22861d8478edee2a594e8117970f635de25b2c8a  mpfr.deb
+          CHECKSUMS
+          )
+          tar -xJf "$tools/gcc.tar.xz" -C "$tools"
+          dpkg-deb -x "$tools/isl.deb" "$tools/deps"
+          dpkg-deb -x "$tools/mpfr.deb" "$tools/deps"
+          echo "CROSS_COMPILE=$tools/gcc-5.5.0-nolibc/aarch64-linux/bin/aarch64-linux-" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$tools/deps/usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
+
+      - name: Fetch BakaSU main
+        run: scripts/setup-tas-bakasu.sh
+
+      - name: Build the kernel
+        env:
+          CROSS_COMPILE_ARM32: arm-linux-gnueabi-
+        run: |
+          out="$PWD/out"
+          mkdir -p "$out"
+          make_args=(O="$out" ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE"
+                     CROSS_COMPILE_ARM32="$CROSS_COMPILE_ARM32"
+                     CROSS_COMPILE_COMPAT="$CROSS_COMPILE_ARM32"
+                     HOSTCC=clang
+                     'HOSTCFLAGS=-fcommon -Wno-error=implicit-function-declaration'
+                     'LDFLAGS_vmlinux=-p --no-undefined -X -pie -Bsymbolic --build-id --strip-debug')
+          make "${make_args[@]}" tas_stock_defconfig
+          ARCH=arm64 scripts/kconfig/merge_config.sh -m -O "$out" "$out/.config" arch/arm64/configs/tas_bakasu.config
+          make "${make_args[@]}" olddefconfig
+          grep -Fx 'CONFIG_KSU_MANUAL_HOOK=y' "$out/.config"
+          make "${make_args[@]}" INSTALL_HDR_PATH="$out/usr" headers_install
+          make "${make_args[@]}" -j"$(nproc)" Image
+          mkdir artifact
+          gzip -n -9 < "$out/arch/arm64/boot/Image" > artifact/Image.gz
+          git rev-parse HEAD > artifact/kernel-revision.txt
+          git -C KernelSU rev-parse HEAD > artifact/bakasu-revision.txt
+          cp "$out/.config" artifact/kernel.config
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nokia-x71-bakasu
+          path: artifact/
+          if-no-files-found: error
