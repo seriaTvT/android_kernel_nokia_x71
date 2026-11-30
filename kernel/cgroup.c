@@ -1252,6 +1252,19 @@ static char *cgroup_file_name(struct cgroup *cgrp, const struct cftype *cft,
 	return buf;
 }
 
+/* Keep the legacy noprefix names and expose the standard controller names. */
+static bool cgroup_file_alias(struct cgroup *cgrp, const struct cftype *cft,
+			      char *name)
+{
+	if (!cft->ss || (cft->flags & CFTYPE_NO_PREFIX) ||
+	    !(cgrp->root->flags & CGRP_ROOT_NOPREFIX))
+		return false;
+
+	snprintf(name, CGROUP_FILE_NAME_MAX, "%s.%s", cft->ss->legacy_name,
+		 cft->name);
+	return true;
+}
+
 /**
  * cgroup_file_mode - deduce file mode of a control file
  * @cft: the control file in question
@@ -1420,6 +1433,9 @@ static void cgroup_rm_file(struct cgroup *cgrp, const struct cftype *cft)
 		cfile->kn = NULL;
 		spin_unlock_irq(&cgroup_file_kn_lock);
 	}
+
+	if (cgroup_file_alias(cgrp, cft, name))
+		kernfs_remove_by_name(cgrp->kn, name);
 
 	kernfs_remove_by_name(cgrp->kn, cgroup_file_name(cgrp, cft, name));
 }
@@ -3386,6 +3402,9 @@ static int cgroup_add_file(struct cgroup_subsys_state *css, struct cgroup *cgrp,
 		cfile->kn = kn;
 		spin_unlock_irq(&cgroup_file_kn_lock);
 	}
+
+	if (cgroup_file_alias(cgrp, cft, name))
+		kernfs_create_link(cgrp->kn, name, kn);
 
 	return 0;
 }
