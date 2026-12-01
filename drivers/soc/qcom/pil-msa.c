@@ -21,6 +21,7 @@
 #include <linux/clk.h>
 #include <linux/err.h>
 #include <linux/of.h>
+#include <linux/of_address.h>
 #include <linux/regulator/consumer.h>
 #include <linux/dma-mapping.h>
 #include <linux/highmem.h>
@@ -552,6 +553,42 @@ err_power:
 }
 
 
+static int pil_mss_assign_fih_nv(struct pil_desc *pil)
+{
+	static bool assigned;
+	struct device_node *node;
+	struct resource nv;
+	int ret;
+
+	if (assigned || strcmp(pil->name, "modem") || pil->subsys_vmid <= 0)
+		return 0;
+
+	node = of_find_node_by_path("/reserved-memory/fih_nv@AC000000");
+	if (!node)
+		return 0;
+
+	if (!of_device_is_compatible(node, "removed-dma-pool") ||
+	    !of_property_read_bool(node, "no-map")) {
+		of_node_put(node);
+		return -EINVAL;
+	}
+
+	ret = of_address_to_resource(node, 0, &nv);
+	of_node_put(node);
+	if (ret)
+		return ret;
+
+	/* Modem firmware reads the FIH NV data in this region during boot. */
+	ret = pil_assign_mem_to_subsys_and_linux(pil, nv.start,
+					       resource_size(&nv));
+	if (ret)
+		return ret;
+
+	assigned = true;
+	dev_info(pil->dev, "Shared FIH NV memory with modem: %pr\n", &nv);
+	return 0;
+}
+
 int pil_mss_reset_load_mba(struct pil_desc *pil)
 {
 	struct q6v5_data *drv = container_of(pil, struct q6v5_data, desc);
@@ -569,7 +606,11 @@ int pil_mss_reset_load_mba(struct pil_desc *pil)
 
 	trace_pil_func(__func__);
 
-
+	ret = pil_mss_assign_fih_nv(pil);
+	if (ret) {
+		dev_err(pil->dev, "Failed to share FIH NV memory: %d\n", ret);
+		return ret;
+	}
 
 	fw_name_p = drv->non_elf_image ? fw_name_legacy : fw_name;
 	ret = request_firmware(&fw, fw_name_p, pil->dev);
