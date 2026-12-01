@@ -1,0 +1,47 @@
+diff --git a/src/cli/check.c b/src/cli/check.c
+index fcaaa08..9b1e443 100644
+--- a/src/cli/check.c
++++ b/src/cli/check.c
+@@ -6,8 +6,10 @@
+  */
+
+ #include "droidspaces.h"
++#include <linux/if_tun.h>
+ #include <linux/seccomp.h>
+ #include <stdarg.h>
++#include <sys/ioctl.h>
+ #include <sys/prctl.h>
+
+ /* Static status variables */
+@@ -77,6 +79,22 @@ static int check_pivot_root(void) {
+
+ static int check_loop(void) { return access("/dev/loop-control", F_OK) == 0; }
+
++static int check_tun(void) {
++  /* Android ueventd uses /dev/tun. Linux normally uses /dev/net/tun. */
++  const char *paths[] = {"/dev/net/tun", "/dev/tun"};
++  for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
++    int fd = open(paths[i], O_RDWR | O_CLOEXEC);
++    if (fd < 0)
++      continue;
++    unsigned int features;
++    int supported = ioctl(fd, (int)TUNGETFEATURES, &features) == 0;
++    close(fd);
++    if (supported)
++      return 1;
++  }
++  return 0;
++}
++
+ static int check_seccomp(void) {
+   /* Probe for SECCOMP_MODE_FILTER support */
+   return (prctl(PR_GET_SECCOMP, 0, 0, 0, 0) >= 0 || errno == EINVAL);
+@@ -330,7 +348,7 @@ int check_requirements_detailed(int json_output) {
+                      grep_file("/proc/filesystems", "fuse"),
+                  "OPT");
+   print_ds_check("tun", "TUN/TAP support", "Virtual network device support",
+-                 access("/dev/net/tun", F_OK) == 0, "OPT");
++                 check_tun(), "OPT");
+   print_ds_check("overlayfs", "OverlayFS support",
+                  "Required for --volatile mode",
+                  grep_file("/proc/filesystems", "overlay"), "OPT");

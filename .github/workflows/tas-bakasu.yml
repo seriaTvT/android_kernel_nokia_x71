@@ -5,6 +5,7 @@ on:
     branches:
       - tas/4.4.153
       - tas/droidspaces
+      - tas/droidspaces-cgroup
   workflow_dispatch:
 
 permissions:
@@ -50,13 +51,13 @@ jobs:
         run: scripts/setup-tas-bakasu.sh
 
       - name: Fetch matching WLAN sources
-        if: github.ref_name == 'tas/droidspaces'
+        if: github.ref_name == 'tas/droidspaces' || github.ref_name == 'tas/droidspaces-cgroup'
         run: bash scripts/fetch-tas-wlan.sh "$RUNNER_TEMP/tas-wlan"
 
       - name: Build the kernel
         env:
           CROSS_COMPILE_ARM32: arm-linux-gnueabi-
-          ENABLE_DROIDSPACES: ${{ github.ref_name == 'tas/droidspaces' }}
+          ENABLE_DROIDSPACES: ${{ github.ref_name == 'tas/droidspaces' || github.ref_name == 'tas/droidspaces-cgroup' }}
         run: |
           out="$PWD/out"
           mkdir -p "$out"
@@ -101,6 +102,9 @@ jobs:
               CONFIG_ARCH_SDM660=y CONFIG_ICNSS=y CONFIG_QCA_CLD_WLAN=m BOARD_PLATFORM=sdm660 modules
             "${CROSS_COMPILE}strip" --strip-debug -o artifact/qca_cld3_wlan.ko "$wlan/qcacld-3.0/wlan.ko"
             "$out/scripts/sign-file" sha512 "$trust/key.pem" "$trust/cert.der" artifact/qca_cld3_wlan.ko
+            "${CROSS_COMPILE}objcopy" --dump-section ".notes=$trust/kernel.notes" "$out/vmlinux"
+            bash scripts/pack-tas-wlan-module.sh artifact/qca_cld3_wlan.ko \
+              "$trust/kernel.notes" artifact/tas-droidspaces-wlan.zip
           fi
           gzip -n -9 < "$out/arch/arm64/boot/Image" > artifact/Image.gz
           git rev-parse HEAD > artifact/kernel-revision.txt
@@ -109,6 +113,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.ref_name == 'tas/droidspaces' && 'nokia-x71-bakasu-droidspaces' || 'nokia-x71-bakasu' }}
+          name: ${{ github.ref_name == 'tas/droidspaces-cgroup' && 'nokia-x71-bakasu-droidspaces-cgroup' || (github.ref_name == 'tas/droidspaces' && 'nokia-x71-bakasu-droidspaces' || 'nokia-x71-bakasu') }}
           path: artifact/
           if-no-files-found: error

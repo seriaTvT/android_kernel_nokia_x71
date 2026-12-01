@@ -71,9 +71,13 @@ qtaguid patch reports zero in the live-device columns of
 
 The stock `qca_cld3_wlan.ko` on firmware 00CN_1_18J targets the original
 kernel ABI. The workflow builds a matching 5.1.1.65W WLAN module and signs it
-with a key trusted by the `Image.gz` from the same artifact. Use that pair
-for temporary boot tests. Once Android has started, load the module and then
-enable Wi-Fi through Android.
+with a key trusted by the `Image.gz` from the same artifact. Install
+`tas-droidspaces-wlan.zip` in BakaSU Manager and boot the kernel from that
+same artifact. The module checks the kernel build ID before loading its
+driver. When updating the kernel, install the matching ZIP as well.
+
+For a manual temporary boot test, load the standalone driver from the same
+artifact once Android starts.
 
 ```sh
 adb push qca_cld3_wlan.ko /data/local/tmp/qca_cld3_wlan.ko
@@ -84,8 +88,15 @@ adb shell su -c 'ip link show wlan0'
 
 For container images with legacy cgroup support, `--force-cgroupv1` enables
 Droidspaces to use the memory, CPU, and PID controllers on this kernel.
-Recent systemd versions also depend on the Droidspaces runtime's mount API
-fallback.
+The experimental `tas/droidspaces-cgroup` branch also includes the cgroup
+namespace backport. Its CI publishes `nokia-x71-bakasu-droidspaces-cgroup`
+with its own matching WLAN ZIP.
+
+Droidspaces 7.2.0 probes `/dev/net/tun`. Android on the X71 exposes its
+TUN driver at `/dev/tun`. Apply
+[`droidspaces-android-tun.patch`](scripts/patches/droidspaces-android-tun.patch)
+to the Droidspaces 7.2.0 source at `77e63323c937` to recognize both paths.
+The patch is for the Droidspaces backend.
 
 ## Pack a temporary boot image
 
