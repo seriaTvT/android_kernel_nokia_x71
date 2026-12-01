@@ -49,6 +49,10 @@ jobs:
       - name: Fetch BakaSU main
         run: scripts/setup-tas-bakasu.sh
 
+      - name: Fetch matching WLAN sources
+        if: github.ref_name == 'tas/droidspaces'
+        run: bash scripts/fetch-tas-wlan.sh "$RUNNER_TEMP/tas-wlan"
+
       - name: Build the kernel
         env:
           CROSS_COMPILE_ARM32: arm-linux-gnueabi-
@@ -77,8 +81,27 @@ jobs:
             done
           fi
           make "${make_args[@]}" INSTALL_HDR_PATH="$out/usr" headers_install
-          make "${make_args[@]}" -j"$(nproc)" Image
           mkdir artifact
+          if [[ "$ENABLE_DROIDSPACES" == true ]]; then
+            # Trust a key scoped to this build while retaining the HMD keys.
+            trust="$RUNNER_TEMP/tas-wlan-signing"
+            wlan="$RUNNER_TEMP/tas-wlan"
+            install -d -m 0700 "$trust"
+            openssl req -new -x509 -newkey rsa:3072 -nodes -days 3650 \
+              -subj '/CN=Nokia X71 Droidspaces WLAN/' \
+              -keyout "$trust/key.pem" -out "$trust/cert.pem"
+            openssl x509 -in "$trust/cert.pem" -outform DER -out "$trust/cert.der"
+            (cat certs/verity.x509.pem; printf '\n'; cat "$trust/cert.pem") > "$trust/verity.x509.pem"
+            make_args+=(SYSTEM_TRUSTED_KEYS_SRCPREFIX="$trust/")
+          fi
+          make "${make_args[@]}" -j"$(nproc)" Image
+          if [[ "$ENABLE_DROIDSPACES" == true ]]; then
+            make "${make_args[@]}" -j"$(nproc)" M="$wlan/qcacld-3.0" \
+              MODNAME=wlan WLAN_ROOT="$wlan/qcacld-3.0" WLAN_COMMON_INC="$wlan/qca-wifi-host-cmn" \
+              CONFIG_ARCH_SDM660=y CONFIG_ICNSS=y CONFIG_QCA_CLD_WLAN=m BOARD_PLATFORM=sdm660 modules
+            "${CROSS_COMPILE}strip" --strip-debug -o artifact/qca_cld3_wlan.ko "$wlan/qcacld-3.0/wlan.ko"
+            "$out/scripts/sign-file" sha512 "$trust/key.pem" "$trust/cert.der" artifact/qca_cld3_wlan.ko
+          fi
           gzip -n -9 < "$out/arch/arm64/boot/Image" > artifact/Image.gz
           git rev-parse HEAD > artifact/kernel-revision.txt
           git -C KernelSU rev-parse HEAD > artifact/bakasu-revision.txt

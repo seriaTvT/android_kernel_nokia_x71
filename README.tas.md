@@ -69,9 +69,23 @@ traffic accounting interfaces expected by the stock ROM. The upstream
 qtaguid patch reports zero in the live-device columns of
 `/proc/net/xt_qtaguid/iface_stat_fmt`.
 
-This build is experimental. The stock `qca_cld3_wlan.ko` fails to load on
-firmware 00CN_1_18J because the new configuration changes module symbol
-versions. Use a temporary boot to test containers.
+The stock `qca_cld3_wlan.ko` on firmware 00CN_1_18J targets the original
+kernel ABI. The workflow builds a matching 5.1.1.65W WLAN module and signs it
+with a key trusted by the `Image.gz` from the same artifact. Use that pair
+for temporary boot tests. Once Android has started, load the module and then
+enable Wi-Fi through Android.
+
+```sh
+adb push qca_cld3_wlan.ko /data/local/tmp/qca_cld3_wlan.ko
+adb shell su -c 'insmod /data/local/tmp/qca_cld3_wlan.ko'
+adb shell getprop gsm.version.baseband
+adb shell su -c 'ip link show wlan0'
+```
+
+For container images with legacy cgroup support, `--force-cgroupv1` enables
+Droidspaces to use the memory, CPU, and PID controllers on this kernel.
+Recent systemd versions also depend on the Droidspaces runtime's mount API
+fallback.
 
 ## Pack a temporary boot image
 
