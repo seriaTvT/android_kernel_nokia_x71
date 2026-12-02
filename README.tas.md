@@ -92,6 +92,14 @@ The experimental `tas/droidspaces-cgroup` branch also includes the cgroup
 namespace backport. Its CI publishes `nokia-x71-bakasu-droidspaces-cgroup`
 with its own matching WLAN ZIP.
 
+The experimental `tas/droidspaces-wlan-builtin` branch links the same WLAN
+driver into the kernel and registers it after ICNSS has probed. Its CI
+publishes `nokia-x71-bakasu-droidspaces-wlan-builtin`. For a local build, run
+`scripts/setup-tas-wlan-builtin.sh` before building and merge
+`arch/arm64/configs/tas_wlan_builtin.config` after the Droidspaces fragment.
+Disable the `tas_droidspaces_wlan` BakaSU module before temporarily booting
+this image. Re-enable the module before returning to a module-based kernel.
+
 Droidspaces 7.2.0 probes `/dev/net/tun`. Android on the X71 exposes its
 TUN driver at `/dev/tun`. Apply
 [`droidspaces-android-tun.patch`](scripts/patches/droidspaces-android-tun.patch)

@@ -24,6 +24,13 @@ menuconfig STAGING
 
 if STAGING
 
+config TAS_WLAN_BUILTIN
+	bool "Nokia X71 built-in Qualcomm WLAN"
+	depends on ARCH_SDM660 && ICNSS=y && CFG80211=y
+	help
+	  Link the Nokia X71 WLAN driver into the kernel. Run
+	  scripts/setup-tas-wlan-builtin.sh before enabling this option.
+
 source "drivers/staging/slicoss/Kconfig"
 
 source "drivers/staging/wlan-ng/Kconfig"

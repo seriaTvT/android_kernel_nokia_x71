@@ -1,0 +1,94 @@
+diff --git a/Kbuild b/Kbuild
+index 2eda172..2ad8474 100644
+--- a/Kbuild
++++ b/Kbuild
+@@ -29,7 +29,7 @@ ifeq ($(KERNEL_BUILD),1)
+ 	# These are provided in external module based builds
+ 	# Need to explicitly define for Kernel-based builds
+ 	MODNAME := wlan
+-	WLAN_ROOT := drivers/staging/qcacld-3.0
++	WLAN_ROOT := $(srctree)/$(src)
+ 	WLAN_COMMON_ROOT := ../qca-wifi-host-cmn
+ 	WLAN_COMMON_INC := $(WLAN_ROOT)/$(WLAN_COMMON_ROOT)
+ endif
+@@ -37,10 +37,13 @@ endif
+ # Make WLAN as open-source driver by default
+ WLAN_OPEN_SOURCE := 1
+
+-ifeq ($(KERNEL_BUILD), 0)
+-	# These are configurable via Kconfig for kernel-based builds
+-	# Need to explicitly configure for Android-based builds
++ifeq ($(CONFIG_TAS_WLAN_BUILTIN),y)
++	CONFIG_QCA_CLD_WLAN := y
++	WLAN_DISABLE_BUILD_TAG := y
++endif
+
++# Use the same Android WLAN features for TAS in both build modes.
++ifneq ($(filter 0 y,$(KERNEL_BUILD) $(CONFIG_TAS_WLAN_BUILTIN)),)
+ 	ifneq ($(DEVELOPER_DISABLE_BUILD_TIMESTAMP),y)
+ 	ifneq ($(WLAN_DISABLE_BUILD_TAG),y)
+ 	CONFIG_BUILD_TAG := y
+diff --git a/core/hdd/src/wlan_hdd_main.c b/core/hdd/src/wlan_hdd_main.c
+index 9d6ffcb..7bcd7a4 100644
+--- a/core/hdd/src/wlan_hdd_main.c
++++ b/core/hdd/src/wlan_hdd_main.c
+@@ -145,7 +145,7 @@ static unsigned int dev_num = 1;
+ static struct cdev wlan_hdd_state_cdev;
+ static struct class *class;
+ static dev_t device;
+-#ifndef MODULE
++#if !defined(MODULE) && !defined(CONFIG_TAS_WLAN_BUILTIN)
+ static struct gwlan_loader *wlan_loader;
+ static ssize_t wlan_boot_cb(struct kobject *kobj,
+ 			    struct kobj_attribute *attr,
+@@ -12550,7 +12550,7 @@ static void __hdd_module_exit(void)
+ 	wlan_hdd_state_ctrl_param_destroy();
+ }
+
+-#ifndef MODULE
++#if !defined(MODULE) && !defined(CONFIG_TAS_WLAN_BUILTIN)
+ /**
+  * wlan_boot_cb() - Wlan boot callback
+  * @kobj:      object whose directory we're creating the link in.
+@@ -12676,9 +12676,18 @@ static int wlan_deinit_sysfs(void)
+ 	return 0;
+ }
+
+-#endif /* MODULE */
++#endif
+
+-#ifdef MODULE
++#if defined(CONFIG_TAS_WLAN_BUILTIN)
++/*
++ * Stock TAS init does not write boot_wlan. Register after ICNSS has
++ * probed. ICNSS calls the WLAN probe when the firmware is ready.
++ */
++static int __init hdd_module_init(void)
++{
++	return __hdd_module_init();
++}
++#elif defined(MODULE)
+ /**
+  * __hdd_module_init - Module init helper
+  *
+@@ -12709,7 +12718,7 @@ static int __init hdd_module_init(void)
+ #endif
+
+
+-#ifdef MODULE
++#if defined(MODULE) || defined(CONFIG_TAS_WLAN_BUILTIN)
+ /**
+  * hdd_module_exit() - Exit function
+  *
+@@ -13510,7 +13519,11 @@ bool hdd_is_cli_iface_up(hdd_context_t *hdd_ctx)
+ }
+
+ /* Register the module init/exit functions */
++#ifdef CONFIG_TAS_WLAN_BUILTIN
++late_initcall_sync(hdd_module_init);
++#else
+ module_init(hdd_module_init);
++#endif
+ module_exit(hdd_module_exit);
+
+ MODULE_LICENSE("Dual BSD/GPL");
