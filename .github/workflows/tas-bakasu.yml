@@ -6,6 +6,7 @@ on:
       - tas/4.4.153
       - tas/droidspaces
       - tas/droidspaces-cgroup
+      - tas/droidspaces-wlan-builtin
   workflow_dispatch:
 
 permissions:
@@ -51,13 +52,18 @@ jobs:
         run: scripts/setup-tas-bakasu.sh
 
       - name: Fetch matching WLAN sources
-        if: github.ref_name == 'tas/droidspaces' || github.ref_name == 'tas/droidspaces-cgroup'
+        if: github.ref_name == 'tas/droidspaces-cgroup'
         run: bash scripts/fetch-tas-wlan.sh "$RUNNER_TEMP/tas-wlan"
+
+      - name: Set up built-in WLAN
+        if: github.ref_name == 'tas/droidspaces' || github.ref_name == 'tas/droidspaces-wlan-builtin'
+        run: scripts/setup-tas-wlan-builtin.sh
 
       - name: Build the kernel
         env:
           CROSS_COMPILE_ARM32: arm-linux-gnueabi-
-          ENABLE_DROIDSPACES: ${{ github.ref_name == 'tas/droidspaces' || github.ref_name == 'tas/droidspaces-cgroup' }}
+          ENABLE_DROIDSPACES: ${{ github.ref_name == 'tas/droidspaces' || github.ref_name == 'tas/droidspaces-cgroup' || github.ref_name == 'tas/droidspaces-wlan-builtin' }}
+          ENABLE_WLAN_BUILTIN: ${{ github.ref_name == 'tas/droidspaces' || github.ref_name == 'tas/droidspaces-wlan-builtin' }}
         run: |
           out="$PWD/out"
           mkdir -p "$out"
@@ -73,6 +79,9 @@ jobs:
           if [[ "$ENABLE_DROIDSPACES" == true ]]; then
             fragments+=(arch/arm64/configs/tas_droidspaces.config)
           fi
+          if [[ "$ENABLE_WLAN_BUILTIN" == true ]]; then
+            fragments+=(arch/arm64/configs/tas_wlan_builtin.config)
+          fi
           ARCH=arm64 scripts/kconfig/merge_config.sh -m -O "$out" "$out/.config" "${fragments[@]}"
           make "${make_args[@]}" olddefconfig
           grep -Fx 'CONFIG_KSU_MANUAL_HOOK=y' "$out/.config"
@@ -81,9 +90,12 @@ jobs:
               grep -Fx "CONFIG_${option}=y" "$out/.config"
             done
           fi
+          if [[ "$ENABLE_WLAN_BUILTIN" == true ]]; then
+            grep -Fx 'CONFIG_TAS_WLAN_BUILTIN=y' "$out/.config"
+          fi
           make "${make_args[@]}" INSTALL_HDR_PATH="$out/usr" headers_install
           mkdir artifact
-          if [[ "$ENABLE_DROIDSPACES" == true ]]; then
+          if [[ "$ENABLE_DROIDSPACES" == true && "$ENABLE_WLAN_BUILTIN" != true ]]; then
             # Trust a key scoped to this build while retaining the HMD keys.
             trust="$RUNNER_TEMP/tas-wlan-signing"
             wlan="$RUNNER_TEMP/tas-wlan"
@@ -96,7 +108,9 @@ jobs:
             make_args+=(SYSTEM_TRUSTED_KEYS_SRCPREFIX="$trust/")
           fi
           make "${make_args[@]}" -j"$(nproc)" Image
-          if [[ "$ENABLE_DROIDSPACES" == true ]]; then
+          if [[ "$ENABLE_WLAN_BUILTIN" == true ]]; then
+            "${CROSS_COMPILE}nm" "$out/vmlinux" | grep -E ' [tT] hdd_module_init$'
+          elif [[ "$ENABLE_DROIDSPACES" == true ]]; then
             make "${make_args[@]}" -j"$(nproc)" M="$wlan/qcacld-3.0" \
               MODNAME=wlan WLAN_ROOT="$wlan/qcacld-3.0" WLAN_COMMON_INC="$wlan/qca-wifi-host-cmn" \
               CONFIG_ARCH_SDM660=y CONFIG_ICNSS=y CONFIG_QCA_CLD_WLAN=m BOARD_PLATFORM=sdm660 modules
@@ -113,6 +127,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.ref_name == 'tas/droidspaces-cgroup' && 'nokia-x71-bakasu-droidspaces-cgroup' || (github.ref_name == 'tas/droidspaces' && 'nokia-x71-bakasu-droidspaces' || 'nokia-x71-bakasu') }}
+          name: ${{ github.ref_name == 'tas/droidspaces-wlan-builtin' && 'nokia-x71-bakasu-droidspaces-wlan-builtin' || github.ref_name == 'tas/droidspaces-cgroup' && 'nokia-x71-bakasu-droidspaces-cgroup' || (github.ref_name == 'tas/droidspaces' && 'nokia-x71-bakasu-droidspaces' || 'nokia-x71-bakasu') }}
           path: artifact/
           if-no-files-found: error

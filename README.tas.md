@@ -49,48 +49,37 @@ The target kernel continues to use ARM64 GCC.
 
 The `tas/droidspaces` branch includes the two
 [Droidspaces non-GKI kernel patches](https://github.com/ravindu644/Droidspaces-OSS/tree/77e63323c937ae69e260aa8432d6f664997312c1/Documentation/resources/kernel-patches/non-GKI).
-The build workflow merges `tas_droidspaces.config` after `tas_bakasu.config`
-on this branch and uploads the `nokia-x71-bakasu-droidspaces` artifact.
-For a local build, use both fragments at the merge step above.
+It also includes cgroup namespaces and built-in Qualcomm WLAN. The workflow
+uploads the `nokia-x71-bakasu-droidspaces` artifact. For a local build, set up
+the WLAN sources and merge all three fragments at the merge step above.
 
 ```sh
+scripts/setup-tas-wlan-builtin.sh
 ARCH=arm64 scripts/kconfig/merge_config.sh -m -O "$out" "$out/.config" \
-  arch/arm64/configs/tas_bakasu.config arch/arm64/configs/tas_droidspaces.config
+  arch/arm64/configs/tas_bakasu.config \
+  arch/arm64/configs/tas_droidspaces.config \
+  arch/arm64/configs/tas_wlan_builtin.config
 ```
 
 The fragment enables the namespaces, resource controllers, devtmpfs,
 OverlayFS, TUN, and virtual networking options available in this kernel.
 It disables Android's legacy group-based socket restrictions so container UIDs
-can use networking. Linux 4.4 still uses its legacy mount API and cgroups lack
-namespace isolation.
+can use networking. The kernel still uses its legacy mount API.
 
 The Android qtaguid driver supplies the iptables owner match and retains the
 traffic accounting interfaces expected by the stock ROM. The upstream
 qtaguid patch reports zero in the live-device columns of
 `/proc/net/xt_qtaguid/iface_stat_fmt`.
 
-The stock `qca_cld3_wlan.ko` on firmware 00CN_1_18J targets the original
-kernel ABI. The workflow builds a matching 5.1.1.65W WLAN module and signs it
-with a key trusted by the `Image.gz` from the same artifact. Install
-`tas-droidspaces-wlan.zip` in BakaSU Manager and boot the kernel from that
-same artifact. The module checks the kernel build ID before loading its
-driver. When updating the kernel, install the matching ZIP as well.
-
-For a manual temporary boot test, load the standalone driver from the same
-artifact once Android starts.
-
-```sh
-adb push qca_cld3_wlan.ko /data/local/tmp/qca_cld3_wlan.ko
-adb shell su -c 'insmod /data/local/tmp/qca_cld3_wlan.ko'
-adb shell getprop gsm.version.baseband
-adb shell su -c 'ip link show wlan0'
-```
+The built-in Qualcomm 5.1.1.65W driver registers after ICNSS has probed.
+Disable the `tas_droidspaces_wlan` BakaSU module before booting the new
+image. Re-enable the module before returning to a kernel that uses the
+matching ZIP.
 
 For container images with legacy cgroup support, `--force-cgroupv1` enables
 Droidspaces to use the memory, CPU, and PID controllers on this kernel.
-The experimental `tas/droidspaces-cgroup` branch also includes the cgroup
-namespace backport. Its CI publishes `nokia-x71-bakasu-droidspaces-cgroup`
-with its own matching WLAN ZIP.
+The `tas/droidspaces-cgroup` branch still publishes a signed WLAN module and
+its matching ZIP with `nokia-x71-bakasu-droidspaces-cgroup`.
 
 Droidspaces 7.2.0 probes `/dev/net/tun`. Android on the X71 exposes its
 TUN driver at `/dev/tun`. Apply
