@@ -1,1 +1,2 @@
 scripts/patches/tas-wlan-builtin.patch whitespace=-space-before-tab
+scripts/patches/tas-wlan-tso-skip-empty-fragments.patch whitespace=-space-before-tab,-blank-at-eol

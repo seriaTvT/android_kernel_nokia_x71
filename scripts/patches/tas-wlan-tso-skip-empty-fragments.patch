@@ -1,0 +1,67 @@
+diff --git a/qdf/linux/src/qdf_nbuf.c b/qdf/linux/src/qdf_nbuf.c
+--- a/qdf/linux/src/qdf_nbuf.c
++++ b/qdf/linux/src/qdf_nbuf.c
+@@ -2604,7 +2604,6 @@
+ 	struct qdf_tso_cmn_seg_info_t tso_cmn_info;
+ 	/* segment specific */
+ 	void *tso_frag_vaddr;
+-	qdf_dma_addr_t tso_frag_paddr = 0;
+ 	uint32_t num_seg = 0;
+ 	struct qdf_tso_seg_elem_t *curr_seg;
+ 	struct qdf_tso_num_seg_elem_t *total_num_seg;
+@@ -2637,14 +2636,6 @@
+ 	tso_frag_vaddr = skb->data + tso_cmn_info.eit_hdr_len;
+ 	/* get the length of the next tso fragment */
+ 	tso_frag_len = min(skb_frag_len, tso_seg_size);
+-	tso_frag_paddr = dma_map_single(osdev->dev, tso_frag_vaddr,
+-				tso_frag_len, DMA_TO_DEVICE);
+-	if (unlikely(dma_mapping_error(osdev->dev,
+-					tso_frag_paddr))) {
+-		qdf_print("%s:%d DMA mapping error!\n", __func__, __LINE__);
+-		qdf_assert(0);
+-		return 0;
+-	}
+ 	TSO_DEBUG("%s[%d] skb frag len %d tso frag len %d\n", __func__,
+ 		__LINE__, skb_frag_len, tso_frag_len);
+ 	num_seg = tso_info->num_segs;
+@@ -2672,6 +2663,20 @@
+ 
+ 		while (more_tso_frags) {
+ 			if (tso_frag_len > 0) {
++				qdf_dma_addr_t tso_frag_paddr;
++
++				/* The skb head may contain only protocol headers. */
++				tso_frag_paddr = dma_map_single(osdev->dev,
++							       tso_frag_vaddr,
++							       tso_frag_len,
++							       DMA_TO_DEVICE);
++				if (unlikely(dma_mapping_error(osdev->dev,
++							       tso_frag_paddr))) {
++					qdf_print("%s:%d DMA mapping error!\n",
++						  __func__, __LINE__);
++					qdf_assert(0);
++					return 0;
++				}
+ 				curr_seg->seg.tso_frags[i].vaddr =
+ 							tso_frag_vaddr;
+ 				curr_seg->seg.tso_frags[i].length =
+@@ -2750,19 +2755,6 @@
+ 			TSO_DEBUG("%s[%d] skb frag len %d tso frag %d len tso_seg_size %d\n",
+ 				__func__, __LINE__, skb_frag_len, tso_frag_len,
+ 				tso_seg_size);
+-
+-			tso_frag_paddr =
+-					 dma_map_single(osdev->dev,
+-						 tso_frag_vaddr,
+-						 tso_frag_len,
+-						 DMA_TO_DEVICE);
+-			if (unlikely(dma_mapping_error(osdev->dev,
+-							tso_frag_paddr))) {
+-				qdf_print("%s:%d DMA mapping error!\n",
+-						__func__, __LINE__);
+-				qdf_assert(0);
+-				return 0;
+-			}
+ 		}
+ 		num_seg--;
+ 		/* if TCP FIN flag was set, set it in the last segment */
